@@ -6,7 +6,8 @@
 <title>همس · Hams: إملاء عربي على جهازك</title>
 <meta name="description" content="همس يحوّل كلامك العربي إلى نص داخل المتصفح. صوتك لا يغادر جهازك. مجاني. Hams turns spoken Arabic into text in your browser, on your device.">
 <meta name="theme-color" content="#3c4842">
-<link rel="icon" href="brand/emblem-sage.png">
+<link rel="icon" href="brand/hams.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="brand/emblem-sage.png">
 <link rel="stylesheet" href="app.css">
 <meta property="og:title" content="همس · Hams">
 <meta property="og:description" content="تكلّم بالعربية، وهمس يكتب. على جهازك، بلا رفع للصوت.">
@@ -28,12 +29,12 @@
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="./" aria-label="همس">
-    <img src="brand/emblem-sage.png" alt="" width="34" height="34">
-    <span class="word">همس</span><span class="latin">Hams</span>
+  <a class="brand" href="./" aria-label="همس، الصفحة الرئيسية">
+    <img class="mark" src="brand/hams.svg" alt="" width="40" height="40">
+    <span class="names"><span class="word">همس</span><span class="latin" dir="ltr">Hams</span></span>
   </a>
-  <a class="by" href="https://github.com/thepandanlabs/pandan-hams" rel="noopener">
-    من <b>Pandan Labs</b>
+  <a class="maker" href="https://github.com/thepandanlabs/pandan-hams" rel="noopener" dir="ltr">
+    <img src="brand/emblem-sage.png" alt="" width="18" height="18"><span>Pandan Labs</span>
   </a>
 </header>
 
@@ -100,9 +101,17 @@
 </main>
 
 <footer class="foot">
-  <img src="brand/emblem-sage.png" alt="Pandan Labs" width="28" height="28">
-  <p>همس من Pandan Labs. يعمل بنموذج <a href="https://huggingface.co/TelegramMessenger/TinyASR" rel="noopener">TinyASR</a> المفتوح من Telegram (رخصة Apache-2.0). همس مشروع مستقل، لا تصنعه Telegram ولا تتبنّاه.</p>
-  <p class="en" dir="ltr">The only network request is the one-time model download from Hugging Face. No analytics, no cookies.</p>
+  <ul class="pledges">
+    <li>بلا رفع للصوت</li><li>بلا تحليلات</li><li>بلا كوكيز</li><li>بلا حساب</li>
+  </ul>
+  <div class="credits">
+    <a class="lockup" href="https://github.com/thepandanlabs" rel="noopener" dir="ltr"><img src="brand/emblem-sage.png" alt="" width="22" height="22"><span>Pandan Labs</span></a>
+    <span class="dot" aria-hidden="true"></span>
+    <span>المحرّك: <a href="https://huggingface.co/TelegramMessenger/TinyASR" rel="noopener"><bdi>TinyASR</bdi></a> من <bdi>Telegram</bdi></span>
+    <span class="dot" aria-hidden="true"></span>
+    <a href="https://github.com/thepandanlabs/pandan-hams" rel="noopener">الشيفرة المصدرية</a>
+  </div>
+  <p class="fine">همس مشروع مستقل، لا تصنعه <bdi>Telegram</bdi> ولا تتبنّاه. الرخصة <bdi>Apache-2.0</bdi>.</p>
 </footer>
 
 <script src="app.js"></script>
