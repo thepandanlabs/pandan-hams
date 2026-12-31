@@ -10,11 +10,11 @@ const CACHE = "hams-models-v1";
 
 // Dialect codes of the Arabic model; the first five are chips, the rest in the select
 const DIALECTS = [
-  ["ar-Gulf", "خليجي"], ["ar", "فصحى"], ["ar-EG", "مصري"], ["ar-Levantine", "شامي"], ["ar-IQ", "عراقي"],
-  ["ar-YE", "يمني"], ["ar-SD", "سوداني"], ["ar-LY", "ليبي"], ["ar-TN", "تونسي"], ["ar-DZ", "جزائري"],
-  ["ar-MA", "مغربي"], ["ar-MR", "موريتاني"],
+  ["ar-Gulf", "خليجي", "Gulf"], ["ar", "فصحى", "Standard"], ["ar-EG", "مصري", "Egyptian"], ["ar-Levantine", "شامي", "Levantine"],
+  ["ar-IQ", "عراقي", "Iraqi"], ["ar-YE", "يمني", "Yemeni"], ["ar-SD", "سوداني", "Sudanese"], ["ar-LY", "ليبي", "Libyan"],
+  ["ar-TN", "تونسي", "Tunisian"], ["ar-DZ", "جزائري", "Algerian"], ["ar-MA", "مغربي", "Moroccan"], ["ar-MR", "موريتاني", "Mauritanian"],
 ];
-const CHIPS = 5, HOLD_MS = 450;
+const CHIPS = 4, HOLD_MS = 450;
 
 const $ = id => document.getElementById(id);
 const status = s => { $("status").textContent = s; };
@@ -26,12 +26,13 @@ const store = {
 // ---- dialect picker ----
 let dialect = DIALECTS.some(d => d[0] === store.get("hams.dialect")) ? store.get("hams.dialect") : "ar-Gulf";
 function renderDialects() {
-  $("chips").innerHTML = DIALECTS.slice(0, CHIPS).map(([c, n]) =>
-    `<button class="chip" role="radio" data-c="${c}" aria-checked="${c === dialect}">${n}</button>`).join("");
+  $("chips").innerHTML = DIALECTS.slice(0, CHIPS).map(([c, n, en]) =>
+    `<button class="chip" role="radio" data-c="${c}" aria-checked="${c === dialect}"><span class="chip-ar">${n}</span><span class="chip-en">${en}</span></button>`).join("");
   const more = DIALECTS.slice(CHIPS), inMore = more.some(d => d[0] === dialect);
   $("more").innerHTML = `<option value="">${inMore ? "" : "لهجات أخرى"}</option>` +
-    more.map(([c, n]) => `<option value="${c}"${c === dialect ? " selected" : ""}>${n}</option>`).join("");
+    more.map(([c, n, en]) => `<option value="${c}"${c === dialect ? " selected" : ""}>${n} · ${en}</option>`).join("");
   if (!inMore) $("more").value = "";
+  $("more").classList.toggle("picked", inMore);
 }
 function setDialect(c) {
   if (!c || c === dialect) return;
