@@ -1,0 +1,24 @@
+# Hams (همس)
+
+> Free Arabic dictation that runs in the browser. Speech recognition happens on the user's device; audio is never uploaded.
+
+Hams is a web page at https://pandan-hams.pages.dev/ made by Pandan Labs.
+
+## What it does
+- Live dictation: press the microphone button (or Space) and speak Arabic. Words appear as you speak; partial words are shown lighter until final. Press and hold to record only while holding.
+- File transcription: pick or drop a voice note, audio file or video; Hams writes the transcript.
+- The transcript can be edited, copied or downloaded as a .txt file.
+- Dialect settings: Gulf (default), Modern Standard Arabic, Egyptian, Levantine, Iraqi, Yemeni, Sudanese, Libyan, Tunisian, Algerian, Moroccan, Mauritanian. English or French words said inside Arabic speech are kept.
+
+## How it works
+- Engine: TinyASR by Telegram (Apache-2.0), WebAssembly build, running in a Web Worker.
+- Model: TinyASR's Arabic model (about 31 MB), downloaded once from Hugging Face and kept in the browser's cache. After the first visit Hams works offline.
+- No analytics, no cookies, no account. The model download is the only network request besides the page itself.
+
+## Limits
+- Saudi dialects (Najdi, Hijazi) use the Gulf setting; accuracy on them has not been measured yet.
+- Some browsers cannot decode every voice-note format (for example Ogg Opus on older Safari).
+- Hams is an independent project, not made or endorsed by Telegram.
+
+## Source
+https://github.com/thepandanlabs/pandan-hams

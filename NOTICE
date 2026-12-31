@@ -1,0 +1,8 @@
+Hams (همس) by Pandan Labs.
+
+This project includes WebAssembly builds of TinyASR and code adapted from its web demo:
+  TinyASR, https://github.com/dkaraush/tinyasr (commit c2e03f2), Apache License 2.0.
+  Files: site/engine/*.wasm, site/engine/worker.js, site/engine/helper.js, and the microphone resampler in site/app.js.
+  The licence is in site/engine/LICENSE-tinyasr.txt.
+The Arabic speech model is downloaded at run time from https://huggingface.co/TelegramMessenger/TinyASR (Apache-2.0).
+Hams is an independent project. It is not made or endorsed by Telegram.

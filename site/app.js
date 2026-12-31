@@ -1,0 +1,295 @@
+// Hams: Arabic dictation in the browser. Speech recognition runs on this device with TinyASR (engine/worker.js).
+// The microphone and file plumbing follow TinyASR's web demo (https://github.com/dkaraush/tinyasr, Apache-2.0).
+"use strict";
+
+// Models come from Hugging Face, pinned to one revision so they match the engine in engine/ (TinyASR commit c2e03f2).
+const HF = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/";
+const MODEL = { url: HF + "ar.tzf.gz", file: "ar.tzf", mb: 31.3 };
+const VAD = HF + "silero_vad.onnx.gz", PARA = HF + "tinypar.tpar.gz";
+const CACHE = "hams-models-v1";
+
+// Dialect codes of the Arabic model; the first five are chips, the rest in the select
+const DIALECTS = [
+  ["ar-Gulf", "خليجي"], ["ar", "فصحى"], ["ar-EG", "مصري"], ["ar-Levantine", "شامي"], ["ar-IQ", "عراقي"],
+  ["ar-YE", "يمني"], ["ar-SD", "سوداني"], ["ar-LY", "ليبي"], ["ar-TN", "تونسي"], ["ar-DZ", "جزائري"],
+  ["ar-MA", "مغربي"], ["ar-MR", "موريتاني"],
+];
+const CHIPS = 5, HOLD_MS = 450;
+
+const $ = id => document.getElementById(id);
+const status = s => { $("status").textContent = s; };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+// ---- dialect picker ----
+let dialect = DIALECTS.some(d => d[0] === store.get("hams.dialect")) ? store.get("hams.dialect") : "ar-Gulf";
+function renderDialects() {
+  $("chips").innerHTML = DIALECTS.slice(0, CHIPS).map(([c, n]) =>
+    `<button class="chip" role="radio" data-c="${c}" aria-checked="${c === dialect}">${n}</button>`).join("");
+  const more = DIALECTS.slice(CHIPS), inMore = more.some(d => d[0] === dialect);
+  $("more").innerHTML = `<option value="">${inMore ? "" : "لهجات أخرى"}</option>` +
+    more.map(([c, n]) => `<option value="${c}"${c === dialect ? " selected" : ""}>${n}</option>`).join("");
+  if (!inMore) $("more").value = "";
+}
+function setDialect(c) {
+  if (!c || c === dialect) return;
+  dialect = c; store.set("hams.dialect", c); renderDialects();
+  if (recording) { stopMic(); status("غيّرت اللهجة. اضغط الزر لتبدأ من جديد."); }
+}
+$("chips").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) setDialect(b.dataset.c); });
+$("more").addEventListener("change", e => setDialect(e.target.value));
+renderDialects();
+
+// ---- downloads, kept in Cache Storage so later visits work offline ----
+async function cached(url, onProgress) {
+  let cache = null;
+  try { cache = await caches.open(CACHE); const hit = await cache.match(url); if (hit) return hit.arrayBuffer(); } catch {}
+  const r = await fetch(url, { mode: "cors" });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress?.(got, total); }
+  const blob = new Blob(parts);
+  try { await cache?.put(url, new Response(blob, { headers: { "content-type": "application/gzip" } })); } catch {}
+  return blob.arrayBuffer();
+}
+async function gunzip(buf) {
+  const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+const get = f => fetch(f).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); });
+// the relaxed-SIMD build where the browser has it (same results, faster), else the plain one
+const pick = name => get(`engine/${name}-relaxed.wasm`).catch(() => null)
+  .then(b => b && WebAssembly.validate(b) ? b : get(`engine/${name}.wasm`));
+const threads = self.crossOriginIsolated && typeof SharedArrayBuffer === "function" ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+
+// ---- engine ----
+let worker = null, ready = false, modelLoaded = false, modelPromise = null, onLoaded = null;
+async function boot() {
+  const [wasm, vad, para, mt, helper] = await Promise.all([
+    pick("tinyasr"),
+    cached(VAD).then(gunzip),
+    cached(PARA).then(gunzip).catch(() => null),
+    threads > 1 ? pick("tinyasr-mt").catch(() => null) : null,
+    fetch("engine/helper.js").then(r => r.text()),
+  ]);
+  worker = new Worker("engine/worker.js");
+  worker.onmessage = onWorker;
+  worker.onerror = e => status("تعذّر تشغيل المحرّك: " + (e.message || "خطأ"));
+  worker.postMessage({ type: "init", wasm, vad, para, mt, threads, helper }, [wasm, vad].concat(para ? [para] : []).concat(mt ? [mt] : []));
+}
+function getModel() {
+  if (modelLoaded) return Promise.resolve();
+  if (modelPromise) return modelPromise;
+  modelPromise = new Promise((resolve, reject) => {
+    onLoaded = resolve;
+    (async () => {
+      $("dl").hidden = false;
+      const show = (a, b) => {
+        b = b || MODEL.mb * 1e6;
+        $("dlbar").style.width = (100 * a / b).toFixed(1) + "%";
+        $("dlmb").textContent = `${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
+      };
+      show(0, 0);
+      const buf = await gunzip(await cached(MODEL.url, show));
+      $("dltext").textContent = "يجهّز النموذج…"; $("dlmb").textContent = "";
+      worker.postMessage({ type: "model", file: MODEL.file, buf }, [buf]);
+    })().catch(err => {
+      modelPromise = null; $("dl").hidden = true;
+      status("تعذّر تحميل النموذج. تأكّد من اتصالك بالإنترنت وحاول مرة أخرى. (" + err.message + ")");
+      reject(err);
+    });
+  });
+  return modelPromise;
+}
+
+// ---- transcript ----
+// base: the text already in the box when this recording or file started (with the user's edits); then this run's
+// committed words, then the words not final yet (open, tail)
+let base = "", words = [], openW = [], tail = [], hasText = false;
+const join = ws => ws.map((w, i) => (w.text === "\n" || w.text === "\n\n") ? w.text : (i && !w.join && !/\n$/.test(ws[i - 1].text) ? " " : "") + w.text).join("");
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function render() {
+  const out = $("out"), done = join(words), live = join(openW.concat(tail));
+  const sep = base && (done || live) ? "\n\n" : "";
+  hasText = !!(base || done || live);
+  if (!hasText) { out.innerHTML = '<span class="empty">سيظهر كلامك هنا.</span>'; }
+  else out.innerHTML = esc(base + sep + done) + (live ? `<span class="open">${done ? " " : ""}${esc(live)}</span>` : "");
+  out.scrollTop = out.scrollHeight;
+  ["copy", "save", "clear"].forEach(id => $(id).disabled = !hasText);
+}
+function currentText() { return hasText ? $("out").innerText.trim() : ""; }
+function beginRun() {
+  base = currentText(); words = []; openW = []; tail = [];
+  $("out").contentEditable = "false"; render();
+}
+function endRun() {
+  openW = []; tail = []; render();
+  base = currentText(); words = [];
+  if (hasText) $("out").contentEditable = "true";
+}
+
+function onWorker(ev) {
+  const m = ev.data;
+  if (m.type === "ready") {
+    ready = true; $("mic").disabled = false; $("file").disabled = false; $("drop").classList.remove("off");
+    status(store.get("hams.model") ? "جاهز." : `جاهز. أول ضغطة تحمّل نموذج العربية (${MODEL.mb} MB، مرة واحدة).`);
+  } else if (m.type === "loaded") {
+    modelLoaded = true; store.set("hams.model", "1"); $("dl").hidden = true; onLoaded?.();
+  } else if (m.type === "error") {
+    status("خطأ في المحرّك: " + m.text.split("\n")[0]);
+  } else if (m.type === "events") {
+    for (const e of m.ev) {
+      if (e.type === "commit") { words.push(...e.words); openW = []; tail = []; }
+      else if (e.type === "replace") { words = e.words.slice(); openW = []; tail = []; }
+      else if (e.type === "partial") { openW = e.open; tail = e.tail; }
+    }
+    render();
+  } else if (m.type === "stopped") {
+    endRun(); status(hasText ? "انتهى. يمكنك تعديل النص قبل نسخه." : "لم أسمع كلامًا. جرّب مرة أخرى أقرب إلى الميكروفون.");
+  } else if (m.type === "progress") {
+    status(`يفرّغ الملف… ${Math.round(100 * m.done)}%`);
+  } else if (m.type === "filedone") {
+    endRun(); busy(false);
+    status("انتهى. يمكنك تعديل النص قبل نسخه.");
+  }
+}
+
+// ---- microphone ----
+// The device's own rate, resampled to 16 kHz in a worklet (as in the TinyASR demo); 40 ms pieces to onChunk.
+// raw: without echo cancellation, noise suppression and gain control (the model was trained on raw audio).
+async function openMic(raw, onChunk) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: raw ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : true });
+  const ctx = new AudioContext();
+  const proc = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}
+process(i){const c=i[0][0];if(!c)return true;const r=this.r,n=c.length,x=new Float32Array(n);
+for(let j=0;j<n;j++){const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];x[j]=r>=2?(a+b+d)/3:b}
+let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.push(a+(x[k+1]-a)*f);t+=r}
+this.t=t-n;this.p=c[n-1];this.q=x[n-1];
+if(this.o.length>=640){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}
+registerProcessor("p",P)`;
+  const url = URL.createObjectURL(new Blob([proc], { type: "text/javascript" }));
+  await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+  const src = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, "p");
+  node.port.onmessage = ev => onChunk(ev.data);
+  src.connect(node);
+  if (ctx.state === "suspended") await ctx.resume();
+  return { stream, ctx };
+}
+function closeMic(m) { m.stream.getTracks().forEach(t => t.stop()); m.ctx.close(); }
+
+let recording = null, starting = false;
+function micUI(on) {
+  $("mic").classList.toggle("on", on);
+  $("mic").setAttribute("aria-label", on ? "أوقف التسجيل" : "ابدأ التسجيل");
+  $("miclabel").innerHTML = on ? 'يستمع… <span class="en">Listening</span>' : 'اضغط وتكلّم <span class="en">Tap to talk</span>';
+  $("mic").style.setProperty("--lvl", 1);
+}
+async function startMic() {
+  if (recording || starting || !ready) return;
+  starting = true;
+  try {
+    if (!modelLoaded) { status("يحمّل نموذج العربية…"); await getModel(); }
+    beginRun();
+    const session = { peak: 0, heard: 0, raw: true };
+    const onChunk = x => {
+      let s = 0;
+      for (const v of x) { s += v * v; session.peak = Math.max(session.peak, Math.abs(v)); }
+      $("mic").style.setProperty("--lvl", (1 + Math.min(0.35, Math.sqrt(s / x.length) * 6)).toFixed(3));
+      session.heard += x.length;
+      // some setups give silence without the browser's processing: retry once with it on
+      if (session.heard >= 2 * 16000 && session.peak < 0.001 && recording?.session === session && session.raw) {
+        session.raw = false; session.heard = 0; closeMic(recording);
+        openMic(false, onChunk).then(m => { if (recording?.session === session) Object.assign(recording, m); else closeMic(m); })
+          .catch(err => status("الميكروفون: " + err.message));
+      }
+      worker.postMessage({ type: "audio", x }, [x.buffer]);
+    };
+    const m = await openMic(true, onChunk);
+    worker.postMessage({ type: "start", file: MODEL.file, lang: dialect });
+    recording = { ...m, session };
+    micUI(true); status("تكلّم… اضغط الزر مرة أخرى عندما تنتهي.");
+  } catch (err) {
+    const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+    status(denied ? "لم يُسمح بالميكروفون. اسمح لهذا الموقع باستخدامه من إعدادات المتصفح ثم حاول مرة أخرى." : "تعذّر تشغيل الميكروفون: " + (err?.message || err));
+    endRun();
+  } finally { starting = false; }
+}
+function stopMic() {
+  if (!recording) return;
+  const r = recording; recording = null;
+  closeMic(r); micUI(false);
+  worker.postMessage({ type: "stop" });
+  status("ينهي آخر جملة…");
+}
+
+// tap: start, tap again: stop. Press and hold: records while held. Space: start / stop.
+let downAt = 0, pressStarted = false;
+$("mic").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  if (recording) { stopMic(); pressStarted = false; return; }
+  downAt = performance.now(); pressStarted = modelLoaded; startMic();
+});
+const release = () => { if (pressStarted && recording && performance.now() - downAt > HOLD_MS) stopMic(); pressStarted = false; };
+$("mic").addEventListener("pointerup", release);
+$("mic").addEventListener("pointercancel", release);
+$("mic").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); recording ? stopMic() : startMic(); } });
+document.addEventListener("keydown", e => {
+  if (e.code !== "Space" || e.repeat || e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  e.preventDefault(); recording ? stopMic() : startMic();
+});
+
+// ---- files: voice notes, audio, video ----
+function busy(b) { $("mic").disabled = b || !ready; $("file").disabled = b || !ready; $("drop").classList.toggle("off", b); }
+async function transcribeFile(f) {
+  if (!ready || !f) return;
+  if (recording) stopMic();
+  busy(true);
+  try {
+    if (!modelLoaded) { status("يحمّل نموذج العربية…"); await getModel(); }
+    status(`يقرأ ${f.name}…`);
+    let dec;
+    try {
+      const tmp = new AudioContext(); dec = await tmp.decodeAudioData(await f.arrayBuffer()); tmp.close();
+    } catch { throw new Error("لم يستطع المتصفح قراءة هذا الملف. جرّب Chrome، أو صدّره بصيغة m4a أو mp3."); }
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dec.duration * 16000)), 16000);
+    const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
+    const x = (await off.startRendering()).getChannelData(0).slice();
+    beginRun();
+    status("يفرّغ الملف…");
+    worker.postMessage({ type: "file", file: MODEL.file, x, lang: dialect }, [x.buffer]);
+  } catch (err) { busy(false); status(err.message); }
+}
+$("file").addEventListener("change", () => { transcribeFile($("file").files[0]); $("file").value = ""; });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => document.addEventListener(t, e => { if (t === "dragleave" && e.relatedTarget) return; drop.classList.remove("over"); }));
+document.addEventListener("drop", e => { e.preventDefault(); transcribeFile(e.dataTransfer.files[0]); });
+
+// ---- copy, download, clear ----
+$("copy").addEventListener("click", async () => {
+  const t = currentText(); if (!t) return;
+  try { await navigator.clipboard.writeText(t); }
+  catch { const r = document.createRange(); r.selectNodeContents($("out")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges(); }
+  $("copylbl").textContent = "نُسخ ✓"; setTimeout(() => $("copylbl").textContent = "نسخ", 1500);
+});
+$("save").addEventListener("click", () => {
+  const t = currentText(); if (!t) return;
+  const a = document.createElement("a"), d = new Date();
+  a.href = URL.createObjectURL(new Blob([t + "\n"], { type: "text/plain;charset=utf-8" }));
+  a.download = `hams-${d.toISOString().slice(0, 16).replace(/[T:]/g, "-")}.txt`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("clear").addEventListener("click", () => {
+  if (recording) return;
+  base = ""; words = []; openW = []; tail = []; $("out").contentEditable = "false"; render();
+});
+$("out").addEventListener("input", () => { hasText = !!$("out").innerText.trim(); ["copy", "save", "clear"].forEach(id => $(id).disabled = !hasText); });
+
+// ---- start ----
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if (!window.isSecureContext || !navigator.mediaDevices) status("افتح همس عبر https ليعمل الميكروفون.");
+boot().catch(err => status("تعذّر تشغيل همس: " + err.message));
