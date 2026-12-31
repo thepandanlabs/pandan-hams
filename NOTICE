@@ -6,3 +6,6 @@ This project includes WebAssembly builds of TinyASR and code adapted from its we
   The licence is in site/engine/LICENSE-tinyasr.txt.
 The Arabic speech model is downloaded at run time from https://huggingface.co/TelegramMessenger/TinyASR (Apache-2.0).
 Hams is an independent project. It is not made or endorsed by Telegram.
+
+Font: IBM Plex Sans Arabic (with its Latin glyphs), Copyright 2017 IBM Corp., SIL Open Font License 1.1.
+  Files: site/fonts/plex-arabic-*.woff2. The licence is in site/fonts/OFL-IBM-Plex.txt.
