@@ -72,6 +72,7 @@
         <button id="copy" class="tool" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H6a2 2 0 0 0-2 2v12h2V3h10V1Zm3 4H10a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16h-9V7h9v14Z"/></svg><span id="copylbl">نسخ</span></button>
         <button id="save" class="tool" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2Zm7-3 6-6-1.4-1.4L13 13.2V3h-2v10.2L7.4 9.6 6 11l6 6Z"/></svg>تنزيل</button>
         <button id="clear" class="tool" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12ZM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4Z"/></svg>مسح</button>
+        <button id="fix" class="tool fix" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25ZM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>صحّح كلمة</button>
       </div>
     </div>
 
@@ -100,9 +101,25 @@
   </section>
 </main>
 
+<dialog id="fb" class="sheet" dir="rtl" lang="ar" aria-labelledby="fbt">
+  <form method="dialog" id="fbform">
+    <div class="sheet-head"><h2 id="fbt">صحّح ما كتبه همس <span class="en" dir="ltr">Fix a word</span></h2><button class="x" value="close" aria-label="إغلاق">✕</button></div>
+    <p class="step"><b>١</b> المس الكلمة الخاطئة. لتحديد عبارة، المس أول كلمة ثم آخر كلمة.</p>
+    <div id="fbwords" class="fbwords"></div>
+    <p class="step"><b>٢</b> اكتب الصواب كما كان يجب أن يظهر</p>
+    <input id="fbcorrect" class="fbin" type="text" autocomplete="off" placeholder="مثال: وش" dir="rtl">
+    <details class="more-fb"><summary>إضافة ملاحظة أو اسمك (اختياري)</summary>
+      <textarea id="fbnote" class="fbin" rows="2" placeholder="مثال: قلتها بلهجة نجدية، أو الكلمة إنجليزية"></textarea>
+      <input id="fbname" class="fbin" type="text" autocomplete="name" placeholder="اسمك، لنعرف من أرسل" maxlength="60">
+    </details>
+    <p class="fbprivacy">يُرسَل إلى Pandan Labs: الكلمات المحدّدة، تصحيحك، بضع كلمات حولها، واللهجة. لا يُرسَل أي صوت.</p>
+    <div class="sheet-foot"><span id="fbmsg" class="fbmsg" role="status" aria-live="polite"></span><button id="fbsend" class="send" type="button">أرسل التصحيح</button></div>
+  </form>
+</dialog>
+
 <footer class="foot">
   <ul class="pledges">
-    <li>بلا رفع للصوت</li><li>بلا تحليلات</li><li>بلا كوكيز</li><li>بلا حساب</li>
+    <li>بلا رفع للصوت</li><li>التصحيحات ترسلها أنت فقط</li><li>بلا تحليلات</li><li>بلا كوكيز</li><li>بلا حساب</li>
   </ul>
   <div class="credits">
     <a class="lockup" href="https://github.com/thepandanlabs" rel="noopener" dir="ltr"><img src="brand/emblem-sage.png" alt="" width="22" height="22"><span>Pandan Labs</span></a>

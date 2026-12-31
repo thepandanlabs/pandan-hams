@@ -1,0 +1,10 @@
+# Cloudflare Pages settings for pandan-hams. The site is static (site/); functions/api/feedback.js is the only
+# server code, and it only stores corrections testers choose to send.
+name = "pandan-hams"
+pages_build_output_dir = "site"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hams-feedback"
+database_id = "29d90d48-b6f9-4627-ba41-4b2026a7a1a4"

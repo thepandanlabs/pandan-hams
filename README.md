@@ -31,3 +31,14 @@ Pushing `main` deploys to Cloudflare Pages through GitHub Actions. Branches get 
 
 Apache-2.0. See `NOTICE` for what comes from TinyASR. Hams is an independent project by Pandan Labs, not made or
 endorsed by Telegram.
+
+## Tester corrections
+
+Testers tap **صحّح كلمة** under the transcript, tap the wrong word (or the first and last word of a phrase), type
+what it should have been, and send. Only that text leaves the device: the marked words, the fix, up to five words
+either side, the dialect setting, mic or file, and an optional name. No audio.
+
+- Stored by `functions/api/feedback.js` in the Cloudflare D1 database `hams-feedback` (schema in `migrations/`).
+- Read them at `https://pandan-hams.pages.dev/api/feedback?key=<reader key>` (add `&format=csv` for a spreadsheet).
+  The reader key is the Pages secret `FEEDBACK_KEY`; the owner's copy is in `~/.config/hams/feedback-key`.
+- Tests: `node --test tests/`. Local run with the function: `npx wrangler pages dev --d1 DB=<database id>`.

@@ -120,7 +120,7 @@ function render() {
   if (!hasText) { out.innerHTML = '<span class="empty">سيظهر كلامك هنا.</span>'; }
   else out.innerHTML = esc(base + sep + done) + (live ? `<span class="open">${done ? " " : ""}${esc(live)}</span>` : "");
   out.scrollTop = out.scrollHeight;
-  ["copy", "save", "clear"].forEach(id => $(id).disabled = !hasText);
+  ["copy", "save", "clear", "fix"].forEach(id => $(id).disabled = !hasText);
 }
 function currentText() { return hasText ? $("out").innerText.trim() : ""; }
 function beginRun() {
@@ -163,6 +163,7 @@ function onWorker(ev) {
 // The device's own rate, resampled to 16 kHz in a worklet (as in the TinyASR demo); 40 ms pieces to onChunk.
 // raw: without echo cancellation, noise suppression and gain control (the model was trained on raw audio).
 async function openMic(raw, onChunk) {
+  lastSource = "mic";
   const stream = await navigator.mediaDevices.getUserMedia({ audio: raw ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : true });
   const ctx = new AudioContext();
   const proc = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}
@@ -239,13 +240,14 @@ $("mic").addEventListener("pointerup", release);
 $("mic").addEventListener("pointercancel", release);
 $("mic").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); recording ? stopMic() : startMic(); } });
 document.addEventListener("keydown", e => {
-  if (e.code !== "Space" || e.repeat || e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.code !== "Space" || e.repeat || $("fb").open || e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   e.preventDefault(); recording ? stopMic() : startMic();
 });
 
 // ---- files: voice notes, audio, video ----
 function busy(b) { $("mic").disabled = b || !ready; $("file").disabled = b || !ready; $("drop").classList.toggle("off", b); }
 async function transcribeFile(f) {
+  lastSource = "file";
   if (!ready || !f) return;
   if (recording) stopMic();
   busy(true);
@@ -288,9 +290,65 @@ $("clear").addEventListener("click", () => {
   if (recording) return;
   base = ""; words = []; openW = []; tail = []; $("out").contentEditable = "false"; render();
 });
-$("out").addEventListener("input", () => { hasText = !!$("out").innerText.trim(); ["copy", "save", "clear"].forEach(id => $(id).disabled = !hasText); });
+$("out").addEventListener("input", () => { hasText = !!$("out").innerText.trim(); ["copy", "save", "clear", "fix"].forEach(id => $(id).disabled = !hasText); });
 
 // ---- start ----
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 if (!window.isSecureContext || !navigator.mediaDevices) status("افتح همس عبر https ليعمل الميكروفون.");
 boot().catch(err => status("تعذّر تشغيل همس: " + err.message));
+
+// ---- corrections: the tester marks words Hams got wrong and types what it should have been ----
+// Only what they send leaves the device: the marked words, their fix, a few words around them, the dialect.
+let lastSource = "", fbTokens = [], fbFrom = -1, fbTo = -1, fbSent = 0;
+const FB_VERSION = "v1";
+function fbRender() {
+  $("fbwords").innerHTML = fbTokens.map((w, i) =>
+    `<button type="button" class="w${i >= fbFrom && i <= fbTo && fbFrom >= 0 ? " on" : ""}" data-i="${i}">${esc(w)}</button>`).join(" ");
+}
+function fbMarked() { return fbFrom < 0 ? "" : fbTokens.slice(fbFrom, fbTo + 1).join(" "); }
+function fbMark(from, to) {
+  fbFrom = Math.min(from, to); fbTo = Math.max(from, to); fbRender();
+  $("fbcorrect").value = fbMarked(); $("fbcorrect").focus(); $("fbcorrect").select();
+}
+// pre-mark whatever the tester had selected in the transcript
+function fbFromSelection() {
+  const sel = getSelection(), s = sel && sel.rangeCount && $("out").contains(sel.anchorNode) ? sel.toString().trim() : "";
+  if (!s) return false;
+  const want = s.split(/\s+/);
+  for (let i = 0; i + want.length <= fbTokens.length; i++)
+    if (want.every((w, j) => fbTokens[i + j].includes(w) || w.includes(fbTokens[i + j]))) { fbMark(i, i + want.length - 1); return true; }
+  return false;
+}
+$("fix").addEventListener("click", () => {
+  fbTokens = currentText().split(/\s+/).filter(Boolean).slice(-400);
+  fbFrom = fbTo = -1; $("fbcorrect").value = ""; $("fbmsg").textContent = "";
+  $("fbname").value = store.get("hams.tester") || "";
+  fbRender();
+  $("fb").showModal();
+  if (!fbFromSelection()) $("fbwords").querySelector(".w")?.focus();
+});
+$("fbwords").addEventListener("click", e => {
+  const b = e.target.closest(".w"); if (!b) return;
+  const i = +b.dataset.i;
+  // first tap marks one word; a second tap extends to a phrase; tapping inside a phrase starts again
+  if (fbFrom >= 0 && fbFrom === fbTo && i !== fbFrom) fbMark(fbFrom, i); else fbMark(i, i);
+});
+$("fbsend").addEventListener("click", async () => {
+  const correct = $("fbcorrect").value.trim(), note = $("fbnote").value.trim(), heard = fbMarked();
+  if (!correct && !note) { $("fbmsg").textContent = "اكتب التصحيح أولًا."; $("fbcorrect").focus(); return; }
+  if (correct && correct === heard && !note) { $("fbmsg").textContent = "التصحيح مطابق للنص. غيّره أو أضف ملاحظة."; return; }
+  const name = $("fbname").value.trim(); store.set("hams.tester", name);
+  const lo = Math.max(0, (fbFrom < 0 ? 0 : fbFrom) - 5), hi = fbFrom < 0 ? 12 : fbTo + 6;
+  const body = { heard, correct, note, context: fbTokens.slice(lo, hi).join(" "), dialect, source: lastSource, tester: name, version: FB_VERSION };
+  $("fbsend").disabled = true; $("fbmsg").textContent = "يرسل…";
+  try {
+    const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    fbSent++;
+    $("fbmsg").textContent = `وصل، شكرًا لك ✓ ${fbSent > 1 ? `(${fbSent})` : ""} يمكنك تحديد كلمة أخرى.`;
+    fbFrom = fbTo = -1; $("fbcorrect").value = ""; $("fbnote").value = ""; fbRender();
+  } catch {
+    $("fbmsg").textContent = "لم يصل. تأكّد من الاتصال وحاول مرة أخرى.";
+  } finally { $("fbsend").disabled = false; }
+});
+$("fbcorrect").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("fbsend").click(); } });
