@@ -187,7 +187,7 @@ let recording = null, starting = false;
 function micUI(on) {
   $("mic").classList.toggle("on", on);
   $("mic").setAttribute("aria-label", on ? "أوقف التسجيل" : "ابدأ التسجيل");
-  $("miclabel").innerHTML = on ? 'يستمع… <span class="en">Listening</span>' : 'اضغط وتكلّم <span class="en">Tap to talk</span>';
+  $("miclabel").innerHTML = on ? '<b>يستمع…</b><span class="sub" dir="ltr" lang="en">Listening</span>' : '<b>اضغط وتكلّم</b><span class="sub" dir="ltr" lang="en">Tap to talk</span>';
   $("mic").style.setProperty("--lvl", 1);
 }
 async function startMic() {

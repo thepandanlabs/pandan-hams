@@ -58,7 +58,7 @@
         <span class="ring" aria-hidden="true"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
       </button>
-      <div id="miclabel" class="miclabel">اضغط وتكلّم <span class="en">Tap to talk</span></div>
+      <div id="miclabel" class="miclabel bi"><b>اضغط وتكلّم</b><span class="sub" dir="ltr" lang="en">Tap to talk</span></div>
       <div class="hint">اضغط مطوّلًا لتسجّل ما دمت ضاغطًا · <kbd>Space</kbd> للبدء والإيقاف</div>
     </div>
 
@@ -86,14 +86,14 @@
   </section>
 
   <section class="how" aria-label="كيف يعمل">
-    <svg class="flow" viewBox="0 0 640 160" role="img" aria-label="الصوت يبقى في المتصفح، ولا يذهب إلى أي خادم">
+    <svg class="flow" viewBox="0 0 640 140" role="img" aria-label="الصوت يبقى في المتصفح، ولا يذهب إلى أي خادم">
       <g class="node"><rect x="470" y="35" width="150" height="80" rx="14"/><text x="545" y="72" text-anchor="middle" class="t1">صوتك</text><text x="545" y="96" text-anchor="middle" class="t2">your voice</text></g>
       <path class="arrow" d="M462 75H378"/><path class="arrowhead" d="M372 75l10-6v12z"/>
-      <g class="node mid"><rect x="215" y="20" width="150" height="110" rx="14"/><text x="290" y="58" text-anchor="middle" class="t1">متصفحك</text><text x="290" y="82" text-anchor="middle" class="t2">TinyASR</text><text x="290" y="106" text-anchor="middle" class="t3">على جهازك · on device</text></g>
+      <g class="node mid"><rect x="215" y="20" width="150" height="110" rx="14"/><text x="290" y="58" text-anchor="middle" class="t1">متصفحك</text><text x="290" y="84" text-anchor="middle" class="t3">على جهازك</text><text x="290" y="108" text-anchor="middle" class="t2">TinyASR</text></g>
       <path class="arrow" d="M207 75H123"/><path class="arrowhead" d="M117 75l10-6v12z"/>
       <g class="node"><rect x="20" y="35" width="90" height="80" rx="14"/><text x="65" y="72" text-anchor="middle" class="t1">نص</text><text x="65" y="96" text-anchor="middle" class="t2">text</text></g>
-      <text x="290" y="154" text-anchor="middle" class="t3 none">لا خادم ولا رفع · no server, no upload</text>
     </svg>
+    <p class="badge-row"><span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4Zm0 6a3 3 0 0 1 3 3v1h1v6H8v-6h1v-1a3 3 0 0 1 3-3Zm0 2a1 1 0 0 0-1 1v1h2v-1a1 1 0 0 0-1-1Z"/></svg><span class="bi"><b>لا خادم ولا رفع</b><span class="sub" dir="ltr" lang="en">No server · no upload</span></span></span></p>
     <ul class="facts">
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4Zm0 6a3 3 0 0 1 3 3v1h1v6H8v-6h1v-1a3 3 0 0 1 3-3Zm0 2a1 1 0 0 0-1 1v1h2v-1a1 1 0 0 0-1-1Z"/></svg><b>صوتك لا يغادر جهازك</b><span class="en">Audio is never uploaded</span></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5 4 10.5a11.3 11.3 0 0 1 16 0l2-2a14 14 0 0 0-20 0Zm4 4 2 2a5.6 5.6 0 0 1 8 0l2-2a8.5 8.5 0 0 0-12 0Zm4 4L12 19l2-2.5a2.8 2.8 0 0 0-4 0Z"/></svg><b>يعمل دون إنترنت بعد أول زيارة</b><span class="en">Offline after the first visit</span></li>
@@ -105,7 +105,7 @@
 
 <dialog id="fb" class="sheet" dir="rtl" lang="ar" aria-labelledby="fbt">
   <form method="dialog" id="fbform">
-    <div class="sheet-head"><h2 id="fbt">صحّح ما كتبه همس <span class="en" dir="ltr">Fix a word</span></h2><button class="x" value="close" aria-label="إغلاق">✕</button></div>
+    <div class="sheet-head"><h2 id="fbt" class="bi"><b>صحّح ما كتبه همس</b><span class="sub" dir="ltr" lang="en">Fix a word</span></h2><button class="x" value="close" aria-label="إغلاق">✕</button></div>
     <p class="step"><b>١</b> المس الكلمة الخاطئة. لتحديد عبارة، المس أول كلمة ثم آخر كلمة.</p>
     <div id="fbwords" class="fbwords"></div>
     <p class="step"><b>٢</b> اكتب الصواب كما كان يجب أن يظهر</p>

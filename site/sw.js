@@ -1,6 +1,6 @@
 // Offline copy of the page and engine. Same-origin files: network first, the cached copy when offline.
 // The speech model is cached by app.js (Cache Storage), so it is not handled here.
-const SHELL = "hams-shell-v5";
+const SHELL = "hams-shell-v6";
 const FILES = ["./", "index.html", "app.css", "app.js", "engine/worker.js", "engine/helper.js",
   "engine/tinyasr.wasm", "engine/tinyasr-relaxed.wasm", "engine/tinyasr-mt.wasm", "engine/tinyasr-mt-relaxed.wasm",
   "fonts/plex-arabic-arabic-400.woff2", "fonts/plex-arabic-arabic-500.woff2", "fonts/plex-arabic-arabic-600.woff2", "fonts/plex-arabic-arabic-700.woff2", "fonts/plex-arabic-latin-400.woff2", "fonts/plex-arabic-latin-600.woff2", "fonts/plex-arabic-latin-700.woff2", "brand/emblem-sage.png", "brand/hams.svg"];
