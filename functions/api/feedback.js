@@ -2,7 +2,7 @@
 //   POST /api/feedback          save one correction (same-site requests only)
 //   GET  /api/feedback?key=...  read them all, newest first (HTML table; add &format=csv for a spreadsheet)
 
-const LIMITS = { heard: 300, correct: 300, note: 1000, context: 600, dialect: 20, source: 10, tester: 60, version: 20 };
+const LIMITS = { heard: 300, correct: 300, note: 1000, context: 600, dialect: 20, source: 10, tester: 60, version: 20, engine: 40 };
 const SITES = [/^https:\/\/([a-z0-9-]+\.)?pandan-hams\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 // clean keeps the known fields as trimmed, length-capped strings; null when there is nothing to act on
@@ -24,8 +24,8 @@ export async function onRequestPost({ request, env }) {
   const f = clean(body);
   if (!f) return json(400, { error: "empty" });
   await env.DB.prepare(
-    "INSERT INTO feedback (at, heard, correct, note, context, dialect, source, tester, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(new Date().toISOString(), f.heard, f.correct, f.note, f.context, f.dialect, f.source, f.tester, f.version).run();
+    "INSERT INTO feedback (at, heard, correct, note, context, dialect, source, tester, version, engine) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(new Date().toISOString(), f.heard, f.correct, f.note, f.context, f.dialect, f.source, f.tester, f.version, f.engine).run();
   return json(201, { ok: true });
 }
 
@@ -37,7 +37,7 @@ function same(a, b) {
   return d === 0;
 }
 
-const COLS = ["at", "tester", "dialect", "source", "heard", "correct", "note", "context"];
+const COLS = ["at", "tester", "dialect", "source", "engine", "heard", "correct", "note", "context"];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const csvCell = s => `"${String(s ?? "").replace(/"/g, '""')}"`;
 

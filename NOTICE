@@ -4,6 +4,16 @@ This project includes WebAssembly builds of TinyASR and code adapted from its we
   TinyASR, https://github.com/dkaraush/tinyasr (commit c2e03f2), Apache License 2.0.
   Files: site/engine/*.wasm, site/engine/worker.js, site/engine/helper.js, and the microphone resampler in site/app.js.
   The licence is in site/engine/LICENSE-tinyasr.txt.
+This project includes WebAssembly builds of tinydam:
+  tinydam, by Pandan Labs, Apache License 2.0. tinydam is a port of
+  TinyASR's speech recognition, written from scratch in the Blood language; it reads the same model files.
+  Files: site/engine/tinydam.wasm, site/engine/tinydam-mt.wasm, site/engine/tinydam-worker.js.
+  tinydam's WebAssembly build includes C ports of FreeBSD msun maths functions (logf, atanf, sinf, cosf, log, sin,
+  cos, pow) as found in Rust's libm crate (MIT OR Apache-2.0):
+    Copyright (C) 1993, 2004 by Sun Microsystems, Inc. All rights reserved.
+    Developed at SunPro, a Sun Microsystems, Inc. business.
+    Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is
+    preserved.
 The Arabic speech model is downloaded at run time from https://huggingface.co/TelegramMessenger/TinyASR (Apache-2.0).
 Hams is an independent project. It is not made or endorsed by Telegram.
 

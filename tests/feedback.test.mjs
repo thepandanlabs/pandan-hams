@@ -68,3 +68,10 @@ test("GET is closed when no key is configured", async () => {
   const res = await onRequestGet({ request: new Request("https://x/api/feedback?key="), env: { DB: fakeDB() } });
   assert.equal(res.status, 401);
 });
+
+test("POST stores the engine", async () => {
+  const db = fakeDB();
+  const r = await onRequestPost({ request: post({ correct: "وش", engine: "tinydam 4t" }), env: { DB: db } });
+  assert.equal(r.status, 201);
+  assert.equal(db.rows[0][9], "tinydam 4t");
+});

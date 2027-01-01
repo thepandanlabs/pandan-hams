@@ -1,4 +1,5 @@
-// Hams: Arabic dictation in the browser. Speech recognition runs on this device with TinyASR (engine/worker.js).
+// Hams: Arabic dictation in the browser. Speech recognition runs on this device with TinyASR (engine/worker.js) or
+// tinydam (engine/tinydam-worker.js), which runs the same model and speaks the same worker messages.
 // The microphone and file plumbing follow TinyASR's web demo (https://github.com/dkaraush/tinyasr, Apache-2.0).
 "use strict";
 
@@ -68,20 +69,48 @@ const pick = name => get(`engine/${name}-relaxed.wasm`).catch(() => null)
 const threads = self.crossOriginIsolated && typeof SharedArrayBuffer === "function" ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 // ---- engine ----
+// TinyASR or tinydam: ?engine= in the address, else the last one picked (hams.engine), else TinyASR
+const ENGINES = {
+  tinyasr: { name: "TinyASR", worker: "engine/worker.js", wasm: () => pick("tinyasr"), mt: () => pick("tinyasr-mt"), para: true },
+  tinydam: { name: "tinydam", worker: "engine/tinydam-worker.js", wasm: () => get("engine/tinydam.wasm"), mt: () => get("engine/tinydam-mt.wasm"), para: false },
+};
+const askedEngine = new URLSearchParams(location.search).get("engine");
+let engine = ENGINES[askedEngine] ? askedEngine : ENGINES[store.get("hams.engine")] ? store.get("hams.engine") : "tinyasr";
+if (ENGINES[askedEngine]) store.set("hams.engine", askedEngine);
+let engineThreads = 1;
 let worker = null, ready = false, modelLoaded = false, modelPromise = null, onLoaded = null;
 async function boot() {
+  const e = ENGINES[engine], asked = engine;
   const [wasm, vad, para, mt, helper] = await Promise.all([
-    pick("tinyasr"),
+    e.wasm(),
     cached(VAD).then(gunzip),
-    cached(PARA).then(gunzip).catch(() => null),
-    threads > 1 ? pick("tinyasr-mt").catch(() => null) : null,
+    e.para ? cached(PARA).then(gunzip).catch(() => null) : null,
+    threads > 1 ? e.mt().catch(() => null) : null,
     fetch("engine/helper.js").then(r => r.text()),
   ]);
-  worker = new Worker("engine/worker.js");
+  if (asked !== engine) return;  // switched again while this one was downloading
+  worker = new Worker(e.worker);
   worker.onmessage = onWorker;
-  worker.onerror = e => status("تعذّر تشغيل المحرّك: " + (e.message || "خطأ"));
+  worker.onerror = ev => status("تعذّر تشغيل المحرّك: " + (ev.message || "خطأ"));
   worker.postMessage({ type: "init", wasm, vad, para, mt, threads, helper }, [wasm, vad].concat(para ? [para] : []).concat(mt ? [mt] : []));
 }
+function renderEngine() {
+  document.querySelectorAll("#engine .eng").forEach(b => b.setAttribute("aria-checked", String(b.dataset.e === engine)));
+}
+// a new worker for the other engine; the model is sent again from the cache at the next recording or file
+function setEngine(name) {
+  if (!ENGINES[name] || name === engine || filing) return;
+  if (recording) stopMic();
+  engine = name; store.set("hams.engine", name); renderEngine();
+  const u = new URL(location.href); u.searchParams.set("engine", name); history.replaceState(null, "", u);
+  worker?.terminate(); worker = null;
+  ready = false; modelLoaded = false; modelPromise = null; onLoaded = null; engineThreads = 1;
+  $("mic").disabled = true; $("file").disabled = true; $("drop").classList.add("off"); $("dl").hidden = true;
+  status("يجهّز المحرّك…");
+  boot().catch(err => status("تعذّر تشغيل المحرّك: " + err.message));
+}
+$("engine").addEventListener("click", ev => { const b = ev.target.closest(".eng"); if (b) setEngine(b.dataset.e); });
+renderEngine();
 function getModel() {
   if (modelLoaded) return Promise.resolve();
   if (modelPromise) return modelPromise;
@@ -136,7 +165,8 @@ function endRun() {
 function onWorker(ev) {
   const m = ev.data;
   if (m.type === "ready") {
-    ready = true; $("mic").disabled = false; $("file").disabled = false; $("drop").classList.remove("off");
+    ready = true; engineThreads = m.threads || 1; $("mic").disabled = false; $("file").disabled = false; $("drop").classList.remove("off");
+    $("enginenote").textContent = `${ENGINES[engine].name} · ${engineThreads} ${engineThreads > 1 ? "threads" : "thread"}`;
     status(store.get("hams.model") ? "جاهز." : `جاهز. أول ضغطة تحمّل نموذج العربية (${MODEL.mb} MB، مرة واحدة).`);
   } else if (m.type === "loaded") {
     modelLoaded = true; store.set("hams.model", "1"); $("dl").hidden = true; onLoaded?.();
@@ -245,7 +275,8 @@ document.addEventListener("keydown", e => {
 });
 
 // ---- files: voice notes, audio, video ----
-function busy(b) { $("mic").disabled = b || !ready; $("file").disabled = b || !ready; $("drop").classList.toggle("off", b); }
+let filing = false;
+function busy(b) { filing = b; $("mic").disabled = b || !ready; $("file").disabled = b || !ready; $("drop").classList.toggle("off", b); }
 async function transcribeFile(f) {
   lastSource = "file";
   if (!ready || !f) return;
@@ -339,7 +370,7 @@ $("fbsend").addEventListener("click", async () => {
   if (correct && correct === heard && !note) { $("fbmsg").textContent = "التصحيح مطابق للنص. غيّره أو أضف ملاحظة."; return; }
   const name = $("fbname").value.trim(); store.set("hams.tester", name);
   const lo = Math.max(0, (fbFrom < 0 ? 0 : fbFrom) - 5), hi = fbFrom < 0 ? 12 : fbTo + 6;
-  const body = { heard, correct, note, context: fbTokens.slice(lo, hi).join(" "), dialect, source: lastSource, tester: name, version: FB_VERSION };
+  const body = { heard, correct, note, context: fbTokens.slice(lo, hi).join(" "), dialect, source: lastSource, tester: name, version: FB_VERSION, engine: `${engine} ${engineThreads}t` };
   $("fbsend").disabled = true; $("fbmsg").textContent = "يرسل…";
   try {
     const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

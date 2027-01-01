@@ -67,6 +67,12 @@
       <div class="bar"><i id="dlbar"></i></div>
     </div>
     <div id="status" class="status" role="status" aria-live="polite">يجهّز همس المحرّك…</div>
+    <div id="engine" class="engine" role="radiogroup" aria-label="المحرّك">
+      <span class="lbl">المحرّك <span class="en" dir="ltr">Engine</span></span>
+      <button type="button" class="eng" role="radio" data-e="tinyasr" aria-checked="true" dir="ltr">TinyASR</button>
+      <button type="button" class="eng" role="radio" data-e="tinydam" aria-checked="false" dir="ltr">tinydam</button>
+      <span id="enginenote" class="enote" dir="ltr"></span>
+    </div>
 
     <div class="out-wrap">
       <div id="out" class="out" dir="rtl" lang="ar" aria-label="النص" spellcheck="false"><span class="empty">سيظهر كلامك هنا.</span></div>
@@ -126,7 +132,7 @@
   <div class="credits">
     <a class="lockup" href="https://github.com/thepandanlabs" rel="noopener" dir="ltr"><img src="brand/emblem-sage.png" alt="" width="22" height="22"><span>Pandan Labs</span></a>
     <span class="dot" aria-hidden="true"></span>
-    <span>المحرّك: <a href="https://huggingface.co/TelegramMessenger/TinyASR" rel="noopener"><bdi>TinyASR</bdi></a> من <bdi>Telegram</bdi></span>
+    <span>المحرّك: <a href="https://huggingface.co/TelegramMessenger/TinyASR" rel="noopener"><bdi>TinyASR</bdi></a> من <bdi>Telegram</bdi>، أو <bdi>tinydam</bdi> بالنموذج نفسه</span>
     <span class="dot" aria-hidden="true"></span>
     <a href="https://github.com/thepandanlabs/pandan-hams" rel="noopener">الشيفرة المصدرية</a>
   </div>
