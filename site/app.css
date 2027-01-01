@@ -82,7 +82,16 @@ select.picked { background: var(--accent); color: var(--accent-ink); border: 1.5
 .bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--sage-deep); transition: width .15s; }
 .status { min-height: 1.6em; text-align: center; font-size: 14px; color: var(--muted); margin: 6px 0 14px; }
-.engine { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: -6px 0 14px; font-size: 13px; color: var(--muted); }
+/* the engine and speakers rows share one grid, so their labels, buttons and notes line up */
+.settings { display: grid; grid-template-columns: auto minmax(7.5em, auto) minmax(7.5em, auto) minmax(8em, auto); justify-content: center; align-items: center; gap: 8px 6px; margin: -6px 0 14px; }
+.engine { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: 13px; color: var(--muted); }
+.engine .lbl { justify-self: start; padding-inline-end: 4px; }
+.engine .enote { justify-self: start; padding-inline-start: 4px; }
+@media (max-width: 560px) {
+  .settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
+  .engine .lbl { justify-self: stretch; padding: 0; }
+  .engine .enote { grid-column: 1 / -1; justify-self: center; padding: 0; min-width: 0; }
+}
 .engine .lbl { font-weight: 600; }
 .eng { font: inherit; font-family: var(--la); font-size: 13px; font-weight: 600; min-height: 32px; padding: 4px 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--text); border-radius: 10px; cursor: pointer; }
 .eng:hover { border-color: var(--sage-deep); }
