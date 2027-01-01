@@ -106,6 +106,8 @@ function renderEngine() {
 // the Speakers switch is shown only with tinydam
 function renderSpeakers() {
   $("spkrow").hidden = engine !== "tinydam";
+  // the diagram names the engine in use, and speakers when they are on
+  $("flowengine").textContent = engine === "tinydam" ? (speakersOn ? "tinydam + speakers" : "tinydam") : "TinyASR";
   document.querySelectorAll("#spkrow .spkb").forEach(b => b.setAttribute("aria-checked", String((b.dataset.s === "1") === speakersOn)));
 }
 function setSpeakers(on) {
