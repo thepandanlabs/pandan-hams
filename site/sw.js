@@ -1,6 +1,6 @@
 // Offline copy of the page and engine. Same-origin files: network first, the cached copy when offline.
 // The speech model and the speaker model (models/) are cached by app.js (Cache Storage), so they are not handled here.
-const SHELL = "hams-shell-v11";
+const SHELL = "hams-shell-v12";
 const FILES = ["./", "index.html", "app.css", "app.js", "engine/worker.js", "engine/helper.js",
   "engine/tinyasr.wasm", "engine/tinyasr-relaxed.wasm", "engine/tinyasr-mt.wasm", "engine/tinyasr-mt-relaxed.wasm",
   "engine/tinydam-worker.js", "engine/tinydam.wasm", "engine/tinydam-mt.wasm",
