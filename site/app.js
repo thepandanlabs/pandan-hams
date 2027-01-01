@@ -104,6 +104,7 @@ function setEngine(name) {
   engine = name; store.set("hams.engine", name); renderEngine();
   const u = new URL(location.href); u.searchParams.set("engine", name); history.replaceState(null, "", u);
   worker?.terminate(); worker = null;
+  base = ""; words = []; openW = []; tail = []; $("out").contentEditable = "false"; render();  // each engine starts clean
   ready = false; modelLoaded = false; modelPromise = null; onLoaded = null; engineThreads = 1;
   $("mic").disabled = true; $("file").disabled = true; $("drop").classList.add("off"); $("dl").hidden = true;
   status("يجهّز المحرّك…");
@@ -152,8 +153,9 @@ function render() {
   ["copy", "save", "clear", "fix"].forEach(id => $(id).disabled = !hasText);
 }
 function currentText() { return hasText ? $("out").innerText.trim() : ""; }
-function beginRun() {
-  base = currentText(); words = []; openW = []; tail = [];
+// fresh: a file starts its own transcript; the microphone adds to the text already in the box
+function beginRun(fresh) {
+  base = fresh ? "" : currentText(); words = []; openW = []; tail = [];
   $("out").contentEditable = "false"; render();
 }
 function endRun() {
@@ -292,7 +294,7 @@ async function transcribeFile(f) {
     const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dec.duration * 16000)), 16000);
     const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
     const x = (await off.startRendering()).getChannelData(0).slice();
-    beginRun();
+    beginRun(true);
     status("يفرّغ الملف…");
     worker.postMessage({ type: "file", file: MODEL.file, x, lang: dialect }, [x.buffer]);
   } catch (err) { busy(false); status(err.message); }
