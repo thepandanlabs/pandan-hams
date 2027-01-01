@@ -235,6 +235,7 @@ function onWorker(ev) {
     modelLoaded = true; store.set("hams.model", "1"); $("dl").hidden = true; onLoaded?.();
   } else if (m.type === "spkloaded") {
     spkLoaded = true; $("dl").hidden = true; onSpk?.resolve(); onSpk = null;
+    if (!filing && !recording) status(`نموذج المتحدثين جاهز (${SPK.mb} MB، محفوظ على جهازك).`);
   } else if (m.type === "spkstart") {
     status("يميّز المتحدثين…");
   } else if (m.type === "error") {
