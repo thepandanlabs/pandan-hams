@@ -2,6 +2,13 @@
 // audio, stop, file -> ready, loaded, events, stopped, progress, filedone, error), so a page can switch engines
 // by switching worker scripts. The WebAssembly module comes from web/build.sh (the exports of src/web.blood);
 // the threaded build also takes its helper workers the way TinyASR's web build does (helper.js).
+//
+// Speaker labels (tinydam only): `spkmodel {buf}` loads the CAM++ model (tinydam's campp16 file; answered with
+// `spkloaded`). Then `file` and `start` take `speakers` ("auto" or a count 1..12; absent: off). A file's words are
+// followed by `spkstart` and then an `events` message with one `{type: "speakers", labels, turns}` event: a speaker (1..) per word of
+// the file, and the speaker turns ([start, end, speaker], in samples).
+// In a live session each commit carries a provisional `speaker`, and the finish events end with a `speakers` event
+// holding the final label of every word committed in the session.
 "use strict";
 let MEM, H = 0, ctl, runTask, X = null;
 const SPIN = 2000;
@@ -94,23 +101,46 @@ function json(h, n) {
   } finally { drop(b); }
 }
 
-let vad = null, E = 0n, S = false, models = {};
+let vad = null, E = 0n, S = false, models = {}, spk = null, spkIn = new Set();
 const BEAM = 1;
 
-function load(file, buf) {
-  if (models[file]) { E = models[file]; return; }
-  // the model a piece at a time into the engine's own buffer
-  const all = new Uint8Array(buf), PIECE = 1 << 20;
+// model bytes a piece at a time into a buffer of the engine's own: its handle
+function bytesIn(all, what) {
+  const PIECE = 1 << 20;
   const b = X.dam_web_bytes_new(BigInt(all.length));
   if (!b) throw new Error("out of memory");
-  const piece = put(new Uint8Array(Math.min(PIECE, all.length)));
+  const piece = put(new Uint8Array(Math.min(PIECE, Math.max(all.length, 1))));
   try {
     for (let o = 0; o < all.length; o += PIECE) {
       const part = all.subarray(o, Math.min(o + PIECE, all.length));
       mem().set(part, piece[0]);
-      if (!X.dam_web_bytes_put(b, piece[0], part.length)) throw new Error("could not load " + file);
+      if (!X.dam_web_bytes_put(b, piece[0], part.length)) throw new Error("could not load " + what);
     }
   } finally { drop(piece); }
+  return b;
+}
+
+// "auto" -> 0, a count 1..12 -> itself, anything else -> -1 (off)
+function spkCount(v) {
+  if (v === "auto" || v === 0) return 0;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 12 ? n : -1;
+}
+
+// the speaker model into engine h (once per engine)
+function spkLoad(h) {
+  if (!spk) throw new Error("no speaker model");
+  if (spkIn.has(h)) return;
+  const b = bytesIn(spk, "the speaker model"), e = errBuf();
+  const ok = X.dam_web_speakers_load(h, b, e[0], e[2]);
+  const why = errText(e); drop(e);
+  if (!ok) throw new Error(why || "could not load the speaker model");
+  spkIn.add(h);
+}
+
+function load(file, buf) {
+  if (models[file]) { E = models[file]; return; }
+  const b = bytesIn(new Uint8Array(buf), file);
   const v = put(vad), e = errBuf();
   let h;
   try { h = X.dam_web_load(b, v[0], v[2], e[0], e[2]); }
@@ -119,13 +149,18 @@ function load(file, buf) {
   if (!h) throw new Error(why || "could not load " + file);
   models[file] = E = h;
 }
-function start(lang) {
+function start(lang, speakers) {
   const l = put(new TextEncoder().encode(lang || "")), e = errBuf();
   const ok = X.dam_web_session_new(E, l[0], l[2], BEAM, 0, e[0], e[2]);
   drop(l);
   const why = errText(e); drop(e);
   if (!ok) throw new Error(why || "could not start recognition");
   S = true;
+  const n = spkCount(speakers);
+  if (n >= 0) {
+    spkLoad(E);
+    if (!X.dam_web_session_speakers(E, n)) throw new Error("could not start speaker labels");
+  }
 }
 function stop() {
   if (!S) return;
@@ -144,10 +179,15 @@ self.onmessage = async ev => {
       const t = performance.now();
       load(m.file, m.buf);
       postMessage({ type: "loaded", file: m.file, ms: performance.now() - t });
+    } else if (m.type === "spkmodel") {
+      const t = performance.now();
+      spk = new Uint8Array(m.buf); spkIn = new Set();
+      if (E) spkLoad(E);
+      postMessage({ type: "spkloaded", ms: performance.now() - t });
     } else if (m.type === "start") {
       stop();
       E = models[m.file];
-      start(m.lang);
+      start(m.lang, m.speakers);
     } else if (m.type === "audio") {
       if (S) {
         const p = putF32(m.x);
@@ -181,8 +221,19 @@ self.onmessage = async ev => {
         postMessage({ type: "events", ev: [{ type: "commit", words: r }] });
         postMessage({ type: "progress", done: totalSec > 0 ? Math.min(1, X.dam_web_file_position(E) / totalSec) : 1, lang: m.lang });
       }
+      let spkMs;
+      const n = spkCount(m.speakers);
+      if (n >= 0) {
+        spkLoad(E);
+        postMessage({ type: "spkstart" });
+        const t1 = performance.now();
+        const r = json(E, X.dam_web_file_speakers(E, n));
+        spkMs = performance.now() - t1;
+        if (!r) throw new Error("could not label the speakers");
+        postMessage({ type: "events", ev: [{ type: "speakers", labels: r.labels, turns: r.turns }] });
+      }
       X.dam_web_file_free(E);
-      postMessage({ type: "filedone", rtf: (performance.now() - t) / 1000 / totalSec, lang: m.lang });
+      postMessage({ type: "filedone", rtf: (performance.now() - t) / 1000 / totalSec, lang: m.lang, spk_ms: spkMs });
     } else if (m.type === "__mem") {
       postMessage({ type: "__mem", bytes: MEM.buffer.byteLength });
     }

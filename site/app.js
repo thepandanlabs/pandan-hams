@@ -8,6 +8,8 @@ const HF = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026
 const MODEL = { url: HF + "ar.tzf.gz", file: "ar.tzf", mb: 31.3 };
 const VAD = HF + "silero_vad.onnx.gz", PARA = HF + "tinypar.tpar.gz";
 const CACHE = "hams-models-v1";
+// Speaker labels (tinydam only): the CAM++ speaker model in tinydam's 16-bit form, served by this site
+const SPK = { url: "models/campplus-16k-common-advanced.campp16", mb: 14.0 };
 
 // Dialect codes of the Arabic model; the first five are chips, the rest in the select
 const DIALECTS = [
@@ -79,6 +81,9 @@ let engine = ENGINES[askedEngine] ? askedEngine : ENGINES[store.get("hams.engine
 if (ENGINES[askedEngine]) store.set("hams.engine", askedEngine);
 let engineThreads = 1;
 let worker = null, ready = false, modelLoaded = false, modelPromise = null, onLoaded = null;
+// speakers: the switch (off unless turned on, hams.speakers), the model in this worker, and whether this run labels
+let speakersOn = store.get("hams.speakers") === "1", spkLoaded = false, spkPromise = null, onSpk = null, runSpk = false;
+const spkActive = () => engine === "tinydam" && speakersOn;
 async function boot() {
   const e = ENGINES[engine], asked = engine;
   const [wasm, vad, para, mt, helper] = await Promise.all([
@@ -96,7 +101,21 @@ async function boot() {
 }
 function renderEngine() {
   document.querySelectorAll("#engine .eng").forEach(b => b.setAttribute("aria-checked", String(b.dataset.e === engine)));
+  renderSpeakers();
 }
+// the Speakers switch is shown only with tinydam
+function renderSpeakers() {
+  $("spkrow").hidden = engine !== "tinydam";
+  document.querySelectorAll("#spkrow .spkb").forEach(b => b.setAttribute("aria-checked", String((b.dataset.s === "1") === speakersOn)));
+}
+function setSpeakers(on) {
+  if (on === speakersOn || filing) return;
+  if (recording) stopMic();
+  speakersOn = on; store.set("hams.speakers", on ? "1" : "0"); renderSpeakers();
+  // the speaker model is downloaded the first time the switch is turned on
+  if (spkActive() && ready) getSpk().catch(() => {});
+}
+$("spkrow").addEventListener("click", ev => { const b = ev.target.closest(".spkb"); if (b) setSpeakers(b.dataset.s === "1"); });
 // a new worker for the other engine; the model is sent again from the cache at the next recording or file
 function setEngine(name) {
   if (!ENGINES[name] || name === engine || filing) return;
@@ -106,6 +125,7 @@ function setEngine(name) {
   worker?.terminate(); worker = null;
   base = ""; words = []; openW = []; tail = []; $("out").contentEditable = "false"; render();  // each engine starts clean
   ready = false; modelLoaded = false; modelPromise = null; onLoaded = null; engineThreads = 1;
+  spkLoaded = false; spkPromise = null; onSpk = null;
   $("mic").disabled = true; $("file").disabled = true; $("drop").classList.add("off"); $("dl").hidden = true;
   status("يجهّز المحرّك…");
   boot().catch(err => status("تعذّر تشغيل المحرّك: " + err.message));
@@ -118,7 +138,7 @@ function getModel() {
   modelPromise = new Promise((resolve, reject) => {
     onLoaded = resolve;
     (async () => {
-      $("dl").hidden = false;
+      $("dl").hidden = false; $("dltext").textContent = "تحميل نموذج اللغة العربية (مرة واحدة)";
       const show = (a, b) => {
         b = b || MODEL.mb * 1e6;
         $("dlbar").style.width = (100 * a / b).toFixed(1) + "%";
@@ -137,25 +157,66 @@ function getModel() {
   return modelPromise;
 }
 
+// the speaker model into this worker: from the cache, else downloaded once (shown in the download bar)
+function getSpk() {
+  if (spkLoaded) return Promise.resolve();
+  if (spkPromise) return spkPromise;
+  spkPromise = new Promise((resolve, reject) => {
+    onSpk = { resolve, reject };
+    (async () => {
+      $("dl").hidden = false; $("dltext").textContent = "تحميل نموذج المتحدثين (مرة واحدة)";
+      const show = (a, b) => {
+        b = b || SPK.mb * 1e6;
+        $("dlbar").style.width = (100 * a / b).toFixed(1) + "%";
+        $("dlmb").textContent = `${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
+      };
+      show(0, 0);
+      const buf = await cached(SPK.url, show);
+      $("dltext").textContent = "يجهّز نموذج المتحدثين…"; $("dlmb").textContent = "";
+      worker.postMessage({ type: "spkmodel", buf }, [buf]);
+    })().catch(err => {
+      spkPromise = null; onSpk = null; $("dl").hidden = true;
+      status("تعذّر تحميل نموذج المتحدثين. تأكّد من اتصالك بالإنترنت وحاول مرة أخرى. (" + err.message + ")");
+      reject(err);
+    });
+  });
+  return spkPromise;
+}
+
 // ---- transcript ----
 // base: the text already in the box when this recording or file started (with the user's edits); then this run's
 // committed words, then the words not final yet (open, tail)
 let base = "", words = [], openW = [], tail = [], hasText = false;
 const join = ws => ws.map((w, i) => (w.text === "\n" || w.text === "\n\n") ? w.text : (i && !w.join && !/\n$/.test(ws[i - 1].text) ? " " : "") + w.text).join("");
 const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const arDigits = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+const WHO = /المتحدث [٠-٩]+:/g;
+// this run's words as HTML: with speakers, a paragraph per run of one speaker's words, "المتحدث N:" first
+function doneHtml() {
+  if (!runSpk || !words.some(w => w.speaker)) return esc(join(words));
+  let h = "", i = 0;
+  while (i < words.length) {
+    const k = words[i].speaker || 0;
+    let j = i;
+    while (j < words.length && (words[j].speaker || 0) === k) j++;
+    h += (i ? "\n\n" : "") + (k ? `<span class="who">المتحدث ${arDigits(k)}:</span> ` : "") + esc(join(words.slice(i, j)));
+    i = j;
+  }
+  return h;
+}
 function render() {
   const out = $("out"), done = join(words), live = join(openW.concat(tail));
   const sep = base && (done || live) ? "\n\n" : "";
   hasText = !!(base || done || live);
   if (!hasText) { out.innerHTML = '<span class="empty">سيظهر كلامك هنا.</span>'; }
-  else out.innerHTML = esc(base + sep + done) + (live ? `<span class="open">${done ? " " : ""}${esc(live)}</span>` : "");
+  else out.innerHTML = esc(base + sep) + doneHtml() + (live ? `<span class="open">${done ? " " : ""}${esc(live)}</span>` : "");
   out.scrollTop = out.scrollHeight;
   ["copy", "save", "clear", "fix"].forEach(id => $(id).disabled = !hasText);
 }
 function currentText() { return hasText ? $("out").innerText.trim() : ""; }
 // fresh: a file starts its own transcript; the microphone adds to the text already in the box
-function beginRun(fresh) {
-  base = fresh ? "" : currentText(); words = []; openW = []; tail = [];
+function beginRun(fresh, spk) {
+  base = fresh ? "" : currentText(); words = []; openW = []; tail = []; runSpk = !!spk;
   $("out").contentEditable = "false"; render();
 }
 function endRun() {
@@ -172,11 +233,19 @@ function onWorker(ev) {
     status(store.get("hams.model") ? "جاهز." : `جاهز. أول ضغطة تحمّل نموذج العربية (${MODEL.mb} MB، مرة واحدة).`);
   } else if (m.type === "loaded") {
     modelLoaded = true; store.set("hams.model", "1"); $("dl").hidden = true; onLoaded?.();
+  } else if (m.type === "spkloaded") {
+    spkLoaded = true; $("dl").hidden = true; onSpk?.resolve(); onSpk = null;
+  } else if (m.type === "spkstart") {
+    status("يميّز المتحدثين…");
   } else if (m.type === "error") {
     status("خطأ في المحرّك: " + m.text.split("\n")[0]);
+    if (onSpk) { onSpk.reject(new Error(m.text)); onSpk = null; spkPromise = null; $("dl").hidden = true; }
+    if (filing) { endRun(); busy(false); }
   } else if (m.type === "events") {
     for (const e of m.ev) {
-      if (e.type === "commit") { words.push(...e.words); openW = []; tail = []; }
+      // a live commit carries its sentence's provisional speaker; a speakers event the final label of each word
+      if (e.type === "commit") { words.push(...(e.speaker ? e.words.map(w => ({ ...w, speaker: e.speaker })) : e.words)); openW = []; tail = []; }
+      else if (e.type === "speakers") { words = words.map((w, i) => ({ ...w, speaker: e.labels[i] || w.speaker })); }
       else if (e.type === "replace") { words = e.words.slice(); openW = []; tail = []; }
       else if (e.type === "partial") { openW = e.open; tail = e.tail; }
     }
@@ -227,7 +296,9 @@ async function startMic() {
   starting = true;
   try {
     if (!modelLoaded) { status("يحمّل نموذج العربية…"); await getModel(); }
-    beginRun();
+    const spk = spkActive();
+    if (spk && !spkLoaded) { status("يحمّل نموذج المتحدثين…"); await getSpk(); }
+    beginRun(false, spk);
     const session = { peak: 0, heard: 0, raw: true };
     const onChunk = x => {
       let s = 0;
@@ -243,7 +314,7 @@ async function startMic() {
       worker.postMessage({ type: "audio", x }, [x.buffer]);
     };
     const m = await openMic(true, onChunk);
-    worker.postMessage({ type: "start", file: MODEL.file, lang: dialect });
+    worker.postMessage({ type: "start", file: MODEL.file, lang: dialect, speakers: spk ? "auto" : undefined });
     recording = { ...m, session };
     micUI(true); status("تكلّم… اضغط الزر مرة أخرى عندما تنتهي.");
   } catch (err) {
@@ -294,9 +365,11 @@ async function transcribeFile(f) {
     const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dec.duration * 16000)), 16000);
     const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
     const x = (await off.startRendering()).getChannelData(0).slice();
-    beginRun(true);
+    const spk = spkActive();
+    if (spk && !spkLoaded) { status("يحمّل نموذج المتحدثين…"); await getSpk(); }
+    beginRun(true, spk);
     status("يفرّغ الملف…");
-    worker.postMessage({ type: "file", file: MODEL.file, x, lang: dialect }, [x.buffer]);
+    worker.postMessage({ type: "file", file: MODEL.file, x, lang: dialect, speakers: spk ? "auto" : undefined }, [x.buffer]);
   } catch (err) { busy(false); status(err.message); }
 }
 $("file").addEventListener("change", () => { transcribeFile($("file").files[0]); $("file").value = ""; });
@@ -353,7 +426,7 @@ function fbFromSelection() {
   return false;
 }
 $("fix").addEventListener("click", () => {
-  fbTokens = currentText().split(/\s+/).filter(Boolean).slice(-400);
+  fbTokens = currentText().replace(WHO, " ").split(/\s+/).filter(Boolean).slice(-400);
   fbFrom = fbTo = -1; $("fbcorrect").value = ""; $("fbmsg").textContent = "";
   $("fbname").value = store.get("hams.tester") || "";
   fbRender();
@@ -372,7 +445,7 @@ $("fbsend").addEventListener("click", async () => {
   if (correct && correct === heard && !note) { $("fbmsg").textContent = "التصحيح مطابق للنص. غيّره أو أضف ملاحظة."; return; }
   const name = $("fbname").value.trim(); store.set("hams.tester", name);
   const lo = Math.max(0, (fbFrom < 0 ? 0 : fbFrom) - 5), hi = fbFrom < 0 ? 12 : fbTo + 6;
-  const body = { heard, correct, note, context: fbTokens.slice(lo, hi).join(" "), dialect, source: lastSource, tester: name, version: FB_VERSION, engine: `${engine} ${engineThreads}t` };
+  const body = { heard, correct, note, context: fbTokens.slice(lo, hi).join(" "), dialect, source: lastSource, tester: name, version: FB_VERSION, engine: `${engine} ${engineThreads}t${engine === "tinydam" ? ` speakers:${speakersOn ? "on" : "off"}` : ""}` };
   $("fbsend").disabled = true; $("fbmsg").textContent = "يرسل…";
   try {
     const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

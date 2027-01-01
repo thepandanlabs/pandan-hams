@@ -89,6 +89,11 @@ select.picked { background: var(--accent); color: var(--accent-ink); border: 1.5
 .eng[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .eng:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
 .enote { font-family: var(--la); font-size: 12px; color: var(--faint); min-width: 8em; }
+.engine[hidden] { display: none; }
+.eng .en { font-size: 11px; font-weight: 600; }
+.eng[aria-checked="true"] .en { color: inherit; }
+#spknote { font-family: inherit; }
+.out .who { font-size: 15px; font-weight: 700; color: var(--sage-deep); }
 
 .out-wrap { border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
 .out { min-height: 160px; max-height: 46vh; overflow-y: auto; padding: 16px 18px; font-size: 22px; line-height: 1.85; white-space: pre-wrap; word-wrap: break-word; outline: none; unicode-bidi: plaintext; }

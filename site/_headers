@@ -7,3 +7,5 @@
   X-Content-Type-Options: nosniff
 /engine/*.wasm
   Cache-Control: public, max-age=604800
+/models/*
+  Cache-Control: public, max-age=604800

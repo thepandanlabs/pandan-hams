@@ -14,6 +14,15 @@ This project includes WebAssembly builds of tinydam:
     Developed at SunPro, a Sun Microsystems, Inc. business.
     Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is
     preserved.
+Speaker labels (tinydam only) use the CAM++ speaker-embedding model from 3D-Speaker
+(https://github.com/modelscope/3D-Speaker), Copyright Alibaba Group / Tongyi Speech, licensed under the Apache
+License 2.0. File: site/models/campplus-16k-common-advanced.campp16, tinydam's 16-bit conversion of
+3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx (ModelScope iic/speech_campplus_sv_zh_en_16k-common_advanced,
+Apache-2.0; ONNX export from the k2-fsa/sherpa-onnx "speaker-recongition-models" release; SHA-256
+53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b). CAM++: H. Wang, S. Zheng, Y. Chen, L. Cheng,
+Q. Chen, "CAM++: A Fast and Efficient Network for Speaker Verification Using Context-Aware Masking",
+arXiv:2303.00332. The diarization recipe (VAD sub-segments, spectral clustering, post-processing) follows
+3D-Speaker's speaker-diarization recipe (Apache-2.0).
 The Arabic speech model is downloaded at run time from https://huggingface.co/TelegramMessenger/TinyASR (Apache-2.0).
 Hams is an independent project. It is not made or endorsed by Telegram.
 
